@@ -1,0 +1,4 @@
+request_id,applicant,status,amount
+A001,Kim Hana,NEW,1200.50
+A002,Lee Joon,LEGACY,980.00
+A003,Park Min,APPROVED,oops

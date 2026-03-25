@@ -1,0 +1,19 @@
+scenario_id: applications
+dry_run:
+  source_row_count: 3
+  loadable_row_count: 1
+  rejected_row_count: 2
+  issue_count: 5
+reconcile:
+  verdict: blocked
+  rule_summary:
+    required_missing: 2
+    rule_violation: 1
+    type_mismatch: 1
+    unknown_code: 1
+  blocker_issue_summary:
+    unknown_code: 1
+  review_issue_summary:
+    required_missing: 2
+    rule_violation: 1
+    type_mismatch: 1

@@ -1,0 +1,77 @@
+policy_id: blue-red-delivery-loop
+workflow_id: common-delivery-loop
+version: v0.1.0
+title: Plan Review Work Inspect Loop
+description: Common multi-agent policy for repeating plan-review-work-inspect delivery cycles.
+stages:
+  - id: plan
+    name: 계획
+    owner_role: blue-planner
+    allowed_decisions:
+      - ready
+      - blocked
+    required_outputs:
+      - plan-summary
+      - scope-update
+    exit_criteria:
+      - 목표와 범위를 명확히 정리한다.
+      - 다음 검토에 필요한 산출물을 준비한다.
+  - id: review
+    name: 검토
+    owner_role: red-reviewer
+    allowed_decisions:
+      - ready
+      - revise
+      - blocked
+    required_outputs:
+      - review-notes
+      - risk-list
+    exit_criteria:
+      - 계획의 허점과 리스크를 지적한다.
+      - 작업 가능 여부를 판단한다.
+  - id: work
+    name: 작업
+    owner_role: blue-builder
+    allowed_decisions:
+      - ready
+      - blocked
+    required_outputs:
+      - implementation-change
+      - work-summary
+    exit_criteria:
+      - 검토 결과를 반영해 실제 변경을 만든다.
+  - id: inspect
+    name: 검수
+    owner_role: red-inspector
+    allowed_decisions:
+      - pass
+      - revise
+      - blocked
+    required_outputs:
+      - inspection-summary
+      - verdict
+    exit_criteria:
+      - 결과를 다시 확인하고 다음 루프 여부를 결정한다.
+loop:
+  ordered_stage_ids:
+    - plan
+    - review
+    - work
+    - inspect
+  reentry_stage_id: plan
+  complete_on_decisions:
+    - pass
+  loop_on_decisions:
+    - revise
+  blocked_on_decisions:
+    - blocked
+semantics:
+  plan_stage_id: plan
+  review_stage_id: review
+  work_stage_id: work
+  inspect_stage_id: inspect
+  phase_completion_stage_id: inspect
+  ready_decision: ready
+  revise_decision: revise
+  pass_decision: pass
+  blocked_decision: blocked

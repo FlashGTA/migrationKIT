@@ -1,0 +1,55 @@
+policy_id: custom-delivery-loop
+workflow_id: custom-loop
+version: v0.2.0
+title: Blueprint Scrub Execute Audit Loop
+description: Policy variation for workflow semantics coverage.
+stages:
+  - id: blueprint
+    name: 설계
+    owner_role: planner
+    allowed_decisions:
+      - ready
+      - halt
+  - id: scrub
+    name: 검토
+    owner_role: reviewer
+    allowed_decisions:
+      - ready
+      - rework
+      - halt
+  - id: execute
+    name: 실행
+    owner_role: builder
+    allowed_decisions:
+      - ready
+      - halt
+  - id: audit
+    name: 감사
+    owner_role: inspector
+    allowed_decisions:
+      - accepted
+      - rework
+      - halt
+loop:
+  ordered_stage_ids:
+    - blueprint
+    - scrub
+    - execute
+    - audit
+  reentry_stage_id: blueprint
+  complete_on_decisions:
+    - accepted
+  loop_on_decisions:
+    - rework
+  blocked_on_decisions:
+    - halt
+semantics:
+  plan_stage_id: blueprint
+  review_stage_id: scrub
+  work_stage_id: execute
+  inspect_stage_id: audit
+  phase_completion_stage_id: audit
+  ready_decision: ready
+  revise_decision: rework
+  pass_decision: accepted
+  blocked_decision: halt

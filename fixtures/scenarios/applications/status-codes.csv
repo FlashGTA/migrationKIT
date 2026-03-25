@@ -1,0 +1,4 @@
+field,source,target
+status_code,NEW,NEW
+status_code,APPROVED,APPROVED
+status_code,REJECTED,REJECTED

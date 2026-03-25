@@ -1,0 +1,21 @@
+schema_id: members_export_integrity_target_v1
+target:
+  database: postgresql
+  schema: public
+  table: members
+fields:
+  - name: member_id
+    type: text
+    required: true
+    source_hint: member_no
+  - name: full_name
+    type: text
+    required: true
+    source_hint: name
+  - name: status_code
+    type: text
+    required: true
+    source_hint: status
+constraints:
+  unique_keys:
+    - [member_id]

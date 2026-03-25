@@ -1,0 +1,15 @@
+scenario_id: members-review-needed
+dry_run:
+  source_row_count: 3
+  loadable_row_count: 2
+  rejected_row_count: 1
+  issue_count: 2
+reconcile:
+  verdict: review-needed
+  rule_summary:
+    required_missing: 1
+    rule_violation: 1
+  blocker_issue_summary: {}
+  review_issue_summary:
+    required_missing: 1
+    rule_violation: 1

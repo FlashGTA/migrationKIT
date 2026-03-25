@@ -1,0 +1,7 @@
+field_hints:
+  status_code:
+    source_column: status
+    transform: code_map
+  amount:
+    source_column: amount
+    transform: copy

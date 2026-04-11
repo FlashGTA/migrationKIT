@@ -13,6 +13,18 @@
 - provider별 환경/오류/증적 계약을 더 명확히 한다.
 - 새 adapter를 붙여도 기존 `draft-spec` evidence와 validator 계약이 유지된다.
 
+## 진행 상태
+- 상태:
+  - closeout 완료
+- 완료:
+  - adapter evidence metadata 공통화
+  - alias / env fallback / invalid payload / retry policy 회귀 정리
+  - registry duplicate guard 추가
+  - `tests/conftest.py` 기반 OpenAI test harness 정리
+  - `openai-chat-completions:<model-name>` adapter 추가
+- 남은 결정:
+  - 없음
+
 ## In Scope
 - adapter contract 정리
   - provider별 필수 환경변수
@@ -24,7 +36,7 @@
   - timeout/retry
   - invalid payload fail-closed
 - adapter 테스트 입력 구조 정리
-  - stubbed response fixture 또는 helper 정리
+  - `tests/conftest.py` 기반 stubbed response harness
   - provider별 edge case 재사용 루프 만들기
 - 문서 정리
   - `cli-contract.md`
@@ -40,9 +52,9 @@
 
 ## 첫 구현 순서
 1. adapter contract와 공통 evidence 필드를 정리
-2. openai-responses failure matrix를 fixture/helper 기반으로 재구성
-3. 다음 adapter 1개를 붙일지, registry hardening까지만 할지 결정
-4. 문서/테스트를 새 cut 기준으로 정리
+2. openai-responses failure matrix를 공용 harness 기반으로 재구성
+3. registry hardening과 duplicate registration guard를 고정
+4. 다음 adapter 1개를 붙이고, cut closeout 여부를 결정
 
 ## 완료 기준
 - adapter edge case 회귀가 provider 독립적으로 반복 가능하다.
@@ -50,5 +62,6 @@
 - 새 adapter 추가 시 기존 fixture와 `make check`가 그대로 통과한다.
 
 ## Open Questions
-- 다음 adapter를 실제로 구현할지, 아니면 확장 준비까지만 이번 cut에 포함할지
 - stub fixture를 문서/테스트 어디까지 공용화할지
+
+후속 adapter/provider 검토는 [adapter-provider-backlog.md](/Users/Agent/ps-workspace/migration-kit/docs/adapter-provider-backlog.md)로 분리해 관리한다.

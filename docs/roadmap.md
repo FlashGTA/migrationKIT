@@ -24,23 +24,29 @@
 - roadmap wrap-up
 
 ### 현재 focus
-- selected next product cut 실행 준비
-- adapter edge case backlog 우선순위 정리
+- optional backlog만 남기고 상태 문서 유지
+- 추가 adapter/provider 검토는 [adapter-provider-backlog.md](/Users/Agent/ps-workspace/migration-kit/docs/adapter-provider-backlog.md)로 분리
 
 ## Closeout
 - MVP roadmap 기준 필수 구현 범위는 완료됐다.
+- selected next product cut도 closeout 완료됐다.
 - 최신 검증:
   - `make check`
-  - 결과: `41 passed`
+  - 결과: `60 passed`
 - 현재 상태에서 반복 가능한 baseline:
   - fixture verdict baseline
+  - zero-loadable blocked baseline
   - export integrity fail-closed baseline
   - workflow policy variation baseline
   - adapter alias/env fallback baseline
+  - second OpenAI adapter baseline
+  - `draft-spec` xlsx fail-closed baseline
+  - OpenAI env validation baseline
 
 ## Optional Backlog
 - fixture 시나리오를 더 늘려 adapter edge case 회귀를 강화
-- next cut 범위 밖 adapter/provider 확장 검토
+- adapter/provider 확장 검토는 [adapter-provider-backlog.md](/Users/Agent/ps-workspace/migration-kit/docs/adapter-provider-backlog.md)에서 관리
+- OpenAI-compatible endpoint 운영 가이드는 [openai-compatible-provider-guide.md](/Users/Agent/ps-workspace/migration-kit/docs/openai-compatible-provider-guide.md)로 분리 완료
 - 운영 문서를 필요 이상으로 다시 넓히지 않고 유지
 
 ## Risks
@@ -52,6 +58,8 @@
 ## Related Docs
 - [Context Memory](/Users/Agent/ps-workspace/migration-kit/docs/context-memory.md)
 - [Next Product Cut](/Users/Agent/ps-workspace/migration-kit/docs/next-product-cut.md)
+- [Adapter/Provider Backlog](/Users/Agent/ps-workspace/migration-kit/docs/adapter-provider-backlog.md)
+- [OpenAI-Compatible Provider Guide](/Users/Agent/ps-workspace/migration-kit/docs/openai-compatible-provider-guide.md)
 - [MVP Spec](/Users/Agent/ps-workspace/migration-kit/docs/mvp-spec.md)
 - [CLI Contract](/Users/Agent/ps-workspace/migration-kit/docs/cli-contract.md)
 - [Implementation Plan](/Users/Agent/ps-workspace/migration-kit/docs/implementation-plan.md)

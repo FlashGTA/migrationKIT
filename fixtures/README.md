@@ -9,6 +9,9 @@
 - `scenarios/members-review-needed`
   - 회원 CSV에서 필수값 누락과 허용값 위반이 섞인 partial reject fixture
   - 기대 결과: `review-needed`
+- `scenarios/members-zero-loadable`
+  - blocker 없이 모든 행이 reject되어 loadable row가 0이 되는 fixture
+  - 기대 결과: `blocked` by `zero_remaining`
 - `scenarios/members-export-integrity`
   - 정상 export artifact 생성 후 변조 감지를 회귀 검증하는 integrity fixture
   - 기대 결과: tampered artifact on reconcile => fail-closed

@@ -26,6 +26,7 @@ class DraftAdapterContext:
 class DraftAdapterResult:
     adapter_id: str
     model_label: str
+    model_resolution_source: str
     suggestions: list[dict[str, object]]
     unmatched_field_count: int
 
@@ -43,11 +44,26 @@ _ADAPTERS: dict[str, DraftAdapterHandler] = {}
 _ALIASES: dict[str, str] = {
     "heuristic": "heuristic-bootstrap",
     "local-heuristic": "heuristic-bootstrap",
+    "openai-chat": "openai-chat-completions",
 }
 
 
 def register_draft_adapter(adapter_id: str, handler: DraftAdapterHandler) -> None:
-    _ADAPTERS[adapter_id] = handler
+    normalized_adapter_id = normalize_registry_adapter_id(adapter_id)
+    existing_handler = _ADAPTERS.get(normalized_adapter_id)
+    if existing_handler is not None and existing_handler is not handler:
+        raise DraftAdapterError(
+            f"draft adapter '{normalized_adapter_id}' is already registered with a different handler"
+        )
+    _ADAPTERS[normalized_adapter_id] = handler
+
+
+def list_registered_adapter_ids() -> list[str]:
+    return sorted(_ADAPTERS)
+
+
+def list_adapter_aliases() -> dict[str, str]:
+    return dict(sorted(_ALIASES.items()))
 
 
 def resolve_draft_adapter(requested_model: str | None) -> tuple[DraftAdapterSelection, DraftAdapterHandler]:
@@ -55,9 +71,10 @@ def resolve_draft_adapter(requested_model: str | None) -> tuple[DraftAdapterSele
     adapter_id = selection.adapter_id
     handler = _ADAPTERS.get(adapter_id)
     if handler is None:
-        available = ", ".join(sorted(_ADAPTERS))
+        available = ", ".join(list_registered_adapter_ids())
+        aliases = ", ".join(f"{alias}->{target}" for alias, target in list_adapter_aliases().items())
         raise DraftAdapterError(
-            f"unknown draft adapter '{adapter_id}'; available adapters: {available}"
+            f"unknown draft adapter '{adapter_id}'; available adapters: {available}; aliases: {aliases}"
         )
     return selection, handler
 
@@ -84,3 +101,10 @@ def normalize_adapter_selection(requested_model: str | None) -> DraftAdapterSele
         requested_model=requested_model,
         adapter_model=adapter_model,
     )
+
+
+def normalize_registry_adapter_id(adapter_id: str) -> str:
+    normalized_adapter_id = adapter_id.strip().lower()
+    if not normalized_adapter_id:
+        raise DraftAdapterError("draft adapter id must be a non-empty string")
+    return normalized_adapter_id

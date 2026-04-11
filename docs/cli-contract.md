@@ -112,11 +112,16 @@ Blue Team이 검토할 매핑/검증 스펙 초안을 만든다.
 `--model`은 adapter registry를 통해 해석된다.
 현재 지원 adapter:
 - `heuristic-bootstrap`
+- `openai-chat-completions:<model-name>`
 - `openai-responses:<model-name>`
 
 alias:
 - `heuristic`
 - `local-heuristic`
+- `openai-chat`
+
+registry 규칙:
+- 같은 adapter id를 다른 handler로 중복 등록하지 않는다
 
 예시:
 ```bash
@@ -146,19 +151,34 @@ smk draft-spec \
 - `--model openai-responses:`처럼 suffix가 비어 있으면 `OPENAI_DRAFT_MODEL` fallback을 사용한다
 - `OPENAI_HTTP_TIMEOUT` optional, default `30`
 - `OPENAI_HTTP_MAX_ATTEMPTS` optional, default `3`
+- `OPENAI_HTTP_TIMEOUT`은 numeric이고 0보다 커야 한다
+- `OPENAI_HTTP_MAX_ATTEMPTS`는 integer이고 `1..5` 범위여야 한다
+
+`openai-chat-completions` 사용 시:
+- `OPENAI_API_KEY` 필요
+- `OPENAI_BASE_URL` optional
+- `--model openai-chat-completions:<model-name>` 또는 `OPENAI_DRAFT_MODEL` 필요
+- alias `openai-chat:<model-name>` 지원
+- `OPENAI_HTTP_TIMEOUT` optional, default `30`
+- `OPENAI_HTTP_MAX_ATTEMPTS` optional, default `3`
+- `OPENAI_HTTP_TIMEOUT`과 `OPENAI_HTTP_MAX_ATTEMPTS` 검증 규칙은 `openai-responses`와 동일하다
 
 현재 bootstrap 지원 형식:
 - `--code-table csv`: `field,source,target` 헤더
 - `--code-table yaml`: `fields.<field_name>.<source_value>=<target_value>` 매핑
 - `--hints yaml`: `field_hints.<field_name>` 아래에 `source_column`, `source_columns`, `transform`, `default`, `allowed_values`, `code_map`
+- `--source xlsx`:
+  - 단일 시트면 `--sheet` 없이 허용
+  - 다중 시트면 `--sheet` 필수
+  - 없는 시트명, duplicate header는 fail-closed
 
 출력:
 - mapping spec file
 - evidence summary file
 - generated spec은 validator가 이해하는 지원 transform만 사용한다
 - match가 불확실한 optional field는 spec에 넣지 않고 evidence에 `included_in_spec=false`로 남긴다
-- evidence summary는 `adapter_id`, `model_label`, `requested_model`을 남긴다
-- `openai-responses`도 최종 spec 작성은 결정론적 post-processing을 거친다
+- evidence summary는 `adapter_id`, `model_label`, `model_resolution_source`, `requested_model`을 남긴다
+- `openai-responses`, `openai-chat-completions` 모두 최종 spec 작성은 결정론적 post-processing을 거친다
 
 ### `smk validate-spec`
 스펙 문법과 참조 무결성을 검증한다.

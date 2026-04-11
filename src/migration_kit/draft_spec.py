@@ -7,6 +7,7 @@ import re
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -53,6 +54,7 @@ class DraftSpecResult:
     unmatched_field_count: int
     adapter_id: str
     model_label: str
+    model_resolution_source: str
     requested_model: str | None
 
 
@@ -134,6 +136,7 @@ def generate_draft_spec(
         "pii_safe_default": PII_SAFE_DEFAULT,
         "adapter_id": adapter_result.adapter_id,
         "model_label": adapter_result.model_label,
+        "model_resolution_source": adapter_result.model_resolution_source,
         "requested_model": requested_model,
         "source_path": str(batch.source_path),
         "schema_path": str(resolved_schema_path),
@@ -162,6 +165,7 @@ def generate_draft_spec(
         unmatched_field_count=adapter_result.unmatched_field_count,
         adapter_id=adapter_result.adapter_id,
         model_label=adapter_result.model_label,
+        model_resolution_source=adapter_result.model_resolution_source,
         requested_model=requested_model,
     )
 
@@ -176,6 +180,7 @@ def print_draft_spec_summary(result: DraftSpecResult) -> None:
     print(f"unmatched_field_count={result.unmatched_field_count}")
     print(f"adapter_id={result.adapter_id}")
     print(f"model_label={result.model_label}")
+    print(f"model_resolution_source={result.model_resolution_source}")
     if result.requested_model:
         print(f"requested_model={result.requested_model}")
     print(f"spec_path={result.spec_path}")
@@ -387,16 +392,12 @@ def run_heuristic_adapter(context: DraftAdapterContext) -> DraftAdapterResult:
         field_hints=context.hints_by_field,
         adapter_id="heuristic-bootstrap",
         model_label="heuristic-bootstrap",
+        model_resolution_source="default" if not context.requested_model else "requested",
     )
 
 
 def run_openai_responses_adapter(context: DraftAdapterContext) -> DraftAdapterResult:
-    model_name = context.adapter_model or os.environ.get("OPENAI_DRAFT_MODEL")
-    if not model_name:
-        raise DraftSpecCommandError(
-            "openai-responses adapter requires --model openai-responses:<model-name> or OPENAI_DRAFT_MODEL"
-        )
-
+    model_name, model_resolution_source = resolve_openai_model_name(context, "openai-responses")
     ai_field_hints = request_openai_field_hints(context=context, model_name=model_name)
     merged_hints = merge_field_hints(ai_field_hints, context.hints_by_field)
     return build_suggestions_from_hints(
@@ -404,7 +405,33 @@ def run_openai_responses_adapter(context: DraftAdapterContext) -> DraftAdapterRe
         field_hints=merged_hints,
         adapter_id="openai-responses",
         model_label=model_name,
+        model_resolution_source=model_resolution_source,
     )
+
+
+def run_openai_chat_completions_adapter(context: DraftAdapterContext) -> DraftAdapterResult:
+    model_name, model_resolution_source = resolve_openai_model_name(context, "openai-chat-completions")
+    ai_field_hints = request_openai_chat_completions_field_hints(context=context, model_name=model_name)
+    merged_hints = merge_field_hints(ai_field_hints, context.hints_by_field)
+    return build_suggestions_from_hints(
+        context=context,
+        field_hints=merged_hints,
+        adapter_id="openai-chat-completions",
+        model_label=model_name,
+        model_resolution_source=model_resolution_source,
+    )
+
+
+def resolve_openai_model_name(
+    context: DraftAdapterContext,
+    adapter_id: str,
+) -> tuple[str, str]:
+    model_name = context.adapter_model or os.environ.get("OPENAI_DRAFT_MODEL")
+    if not model_name:
+        raise DraftSpecCommandError(
+            f"{adapter_id} adapter requires --model {adapter_id}:<model-name> or OPENAI_DRAFT_MODEL"
+        )
+    return model_name, "requested" if context.adapter_model else "env-fallback"
 
 
 def build_suggestions_from_hints(
@@ -412,6 +439,7 @@ def build_suggestions_from_hints(
     field_hints: dict[str, dict[str, object]],
     adapter_id: str,
     model_label: str,
+    model_resolution_source: str,
 ) -> DraftAdapterResult:
     suggestions: list[dict[str, object]] = []
     unmatched_field_count = 0
@@ -434,6 +462,7 @@ def build_suggestions_from_hints(
     return DraftAdapterResult(
         adapter_id=adapter_id,
         model_label=model_label,
+        model_resolution_source=model_resolution_source,
         suggestions=suggestions,
         unmatched_field_count=unmatched_field_count,
     )
@@ -476,42 +505,116 @@ def request_openai_field_hints(
         request=request,
         timeout_seconds=timeout_seconds,
         max_attempts=max_attempts,
+        send_request=send_openai_responses_request,
+        error_prefix="openai-responses",
     )
-    raw_json = extract_openai_output_text(payload)
+    raw_json = extract_openai_output_text(payload, adapter_id="openai-responses")
     try:
         parsed = json.loads(raw_json)
     except json.JSONDecodeError as exc:
         raise DraftSpecCommandError("openai-responses output was not valid JSON") from exc
-    return parse_openai_field_hints(parsed)
+    return parse_openai_field_hints(parsed, adapter_id="openai-responses")
+
+
+def request_openai_chat_completions_field_hints(
+    context: DraftAdapterContext,
+    model_name: str,
+) -> dict[str, dict[str, object]]:
+    api_key = os.environ.get("OPENAI_API_KEY")
+    if not api_key:
+        raise DraftSpecCommandError("OPENAI_API_KEY is required for openai-chat-completions adapter")
+
+    base_url = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com").rstrip("/")
+    request_payload = {
+        "model": model_name,
+        "messages": [
+            {
+                "role": "system",
+                "content": build_openai_instructions(),
+            },
+            {
+                "role": "user",
+                "content": build_openai_input(context),
+            },
+        ],
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "migration_draft_hints",
+                "strict": True,
+                "schema": openai_hint_schema(),
+            },
+        },
+    }
+    request = urllib.request.Request(
+        url=f"{base_url}/v1/chat/completions",
+        data=json.dumps(request_payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    timeout_seconds = read_openai_timeout_seconds()
+    max_attempts = read_openai_max_attempts()
+    payload = perform_openai_request_with_retry(
+        request=request,
+        timeout_seconds=timeout_seconds,
+        max_attempts=max_attempts,
+        send_request=send_openai_chat_completions_request,
+        error_prefix="openai-chat-completions",
+    )
+    raw_json = extract_openai_chat_completions_output_text(payload, adapter_id="openai-chat-completions")
+    try:
+        parsed = json.loads(raw_json)
+    except json.JSONDecodeError as exc:
+        raise DraftSpecCommandError("openai-chat-completions output was not valid JSON") from exc
+    return parse_openai_field_hints(parsed, adapter_id="openai-chat-completions")
 
 
 def perform_openai_request_with_retry(
     request: urllib.request.Request,
     timeout_seconds: float,
     max_attempts: int,
+    send_request: Callable[[urllib.request.Request, float], object],
+    error_prefix: str,
 ) -> object:
     last_error: Exception | None = None
     for attempt in range(1, max_attempts + 1):
         try:
-            return send_openai_responses_request(request=request, timeout_seconds=timeout_seconds)
+            return send_request(request, timeout_seconds)
         except urllib.error.HTTPError as exc:
             last_error = exc
             detail = exc.read().decode("utf-8", errors="replace")
             if exc.code not in {408, 409, 429, 500, 502, 503, 504} or attempt == max_attempts:
                 raise DraftSpecCommandError(
-                    f"openai-responses request failed: {exc.code} {detail}"
+                    f"{error_prefix} request failed: {exc.code} {detail}"
                 ) from exc
         except urllib.error.URLError as exc:
             last_error = exc
             if attempt == max_attempts:
-                raise DraftSpecCommandError(f"openai-responses request failed: {exc.reason}") from exc
+                raise DraftSpecCommandError(f"{error_prefix} request failed: {exc.reason}") from exc
         time.sleep(0.5 * attempt)
     if last_error is not None:
-        raise DraftSpecCommandError(f"openai-responses request failed: {last_error}")
-    raise DraftSpecCommandError("openai-responses request failed")
+        raise DraftSpecCommandError(f"{error_prefix} request failed: {last_error}")
+    raise DraftSpecCommandError(f"{error_prefix} request failed")
 
 
 def send_openai_responses_request(
+    request: urllib.request.Request,
+    timeout_seconds: float,
+) -> object:
+    return send_openai_json_request(request, timeout_seconds)
+
+
+def send_openai_chat_completions_request(
+    request: urllib.request.Request,
+    timeout_seconds: float,
+) -> object:
+    return send_openai_json_request(request, timeout_seconds)
+
+
+def send_openai_json_request(
     request: urllib.request.Request,
     timeout_seconds: float,
 ) -> object:
@@ -630,9 +733,9 @@ def openai_hint_schema() -> dict[str, object]:
     }
 
 
-def extract_openai_output_text(payload: object) -> str:
+def extract_openai_output_text(payload: object, adapter_id: str = "openai-responses") -> str:
     if not isinstance(payload, dict):
-        raise DraftSpecCommandError("openai-responses output root must be an object")
+        raise DraftSpecCommandError(f"{adapter_id} output root must be an object")
 
     output_text = payload.get("output_text")
     if isinstance(output_text, str) and output_text.strip():
@@ -640,7 +743,7 @@ def extract_openai_output_text(payload: object) -> str:
 
     output = payload.get("output")
     if not isinstance(output, list):
-        raise DraftSpecCommandError("openai-responses output did not contain text")
+        raise DraftSpecCommandError(f"{adapter_id} output did not contain text")
     for item in output:
         if not isinstance(item, dict):
             continue
@@ -654,23 +757,59 @@ def extract_openai_output_text(payload: object) -> str:
                 text = content_item.get("text")
                 if isinstance(text, str) and text.strip():
                     return text
-    raise DraftSpecCommandError("openai-responses output did not contain output_text")
+    raise DraftSpecCommandError(f"{adapter_id} output did not contain output_text")
 
 
-def parse_openai_field_hints(payload: object) -> dict[str, dict[str, object]]:
+def extract_openai_chat_completions_output_text(
+    payload: object,
+    adapter_id: str = "openai-chat-completions",
+) -> str:
     if not isinstance(payload, dict):
-        raise DraftSpecCommandError("openai-responses JSON must be an object")
+        raise DraftSpecCommandError(f"{adapter_id} output root must be an object")
+
+    choices = payload.get("choices")
+    if not isinstance(choices, list):
+        raise DraftSpecCommandError(f"{adapter_id} output did not contain choices")
+    for choice in choices:
+        if not isinstance(choice, dict):
+            continue
+        message = choice.get("message")
+        if not isinstance(message, dict):
+            continue
+        content = message.get("content")
+        if isinstance(content, str) and content.strip():
+            return content
+        if isinstance(content, list):
+            parts: list[str] = []
+            for item in content:
+                if not isinstance(item, dict):
+                    continue
+                if item.get("type") == "text":
+                    text = item.get("text")
+                    if isinstance(text, str) and text.strip():
+                        parts.append(text)
+            if parts:
+                return "".join(parts)
+    raise DraftSpecCommandError(f"{adapter_id} output did not contain message content")
+
+
+def parse_openai_field_hints(
+    payload: object,
+    adapter_id: str = "openai-responses",
+) -> dict[str, dict[str, object]]:
+    if not isinstance(payload, dict):
+        raise DraftSpecCommandError(f"{adapter_id} JSON must be an object")
     field_hints = payload.get("field_hints")
     if not isinstance(field_hints, list):
-        raise DraftSpecCommandError("openai-responses JSON must include field_hints list")
+        raise DraftSpecCommandError(f"{adapter_id} JSON must include field_hints list")
 
     normalized: dict[str, dict[str, object]] = {}
     for item in field_hints:
         if not isinstance(item, dict):
-            raise DraftSpecCommandError("openai-responses field_hints entries must be objects")
+            raise DraftSpecCommandError(f"{adapter_id} field_hints entries must be objects")
         field_name = string_or_default(item.get("field_name"), "")
         if not field_name:
-            raise DraftSpecCommandError("openai-responses field_hints entries require field_name")
+            raise DraftSpecCommandError(f"{adapter_id} field_hints entries require field_name")
         hint: dict[str, object] = {}
         source_column = string_or_default(item.get("source_column"), "")
         if source_column:
@@ -928,4 +1067,5 @@ def unique_list(values: list[str]) -> list[str]:
 
 
 register_draft_adapter("heuristic-bootstrap", run_heuristic_adapter)
+register_draft_adapter("openai-chat-completions", run_openai_chat_completions_adapter)
 register_draft_adapter("openai-responses", run_openai_responses_adapter)

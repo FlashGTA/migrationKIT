@@ -2,11 +2,11 @@ import csv
 import json
 import os
 import shutil
-import urllib.error
 import zipfile
 from pathlib import Path
 
-import migration_kit.draft_spec as draft_spec_module
+import migration_kit.draft_adapter as draft_adapter_module
+import pytest
 from migration_kit.cli import main
 from migration_kit.validator import load_yaml_document
 
@@ -181,6 +181,43 @@ def copy_fixture_scenario(name: str, target_dir: Path) -> Path:
     scenario_dir = target_dir / "fixtures" / "scenarios" / name
     shutil.copytree(source_dir, scenario_dir)
     return scenario_dir
+
+
+def run_openai_draft_spec(target_dir: Path, model: str) -> int:
+    return main(
+        [
+            "--project-dir",
+            str(target_dir),
+            "draft-spec",
+            "--source",
+            "fixtures/members.csv",
+            "--schema",
+            "schemas/target-schema.yaml",
+            "--code-table",
+            "refs/status-codes.csv",
+            "--model",
+            model,
+            "--out",
+            "specs/draft-mapping.yaml",
+        ]
+    )
+
+
+def run_draft_spec_xlsx(target_dir: Path, sheet: str | None = None) -> int:
+    args = [
+        "--project-dir",
+        str(target_dir),
+        "draft-spec",
+        "--source",
+        "fixtures/members.xlsx",
+        "--schema",
+        "schemas/target-schema.yaml",
+        "--out",
+        "specs/draft-mapping.yaml",
+    ]
+    if sheet:
+        args.extend(["--sheet", sheet])
+    return main(args)
 
 
 def test_init_creates_expected_project_files(tmp_path: Path, capsys) -> None:
@@ -1348,6 +1385,7 @@ def test_draft_spec_generates_valid_spec_and_evidence_with_code_table(tmp_path: 
     assert evidence["adapter_id"] == "heuristic-bootstrap"
     assert evidence["pii_safe_default"] is True
     assert evidence["model_label"] == "heuristic-bootstrap"
+    assert evidence["model_resolution_source"] == "default"
     assert evidence["suggestion_count"] == 3
     assert evidence["unmatched_field_count"] == 0
     first_suggestion = evidence["suggestions"][0]
@@ -1464,6 +1502,78 @@ def test_draft_spec_supports_xlsx_sheet_input(tmp_path: Path) -> None:
     assert draft_spec["source"]["sheet"] == "Members"
 
 
+def test_draft_spec_xlsx_fails_when_multiple_sheets_and_sheet_is_omitted(tmp_path: Path, capsys) -> None:
+    target_dir = tmp_path / "demo"
+    assert main(["init", str(target_dir)]) == 0
+
+    workbook_path = target_dir / "fixtures" / "members.xlsx"
+    write_xlsx_workbook(
+        workbook_path,
+        {
+            "Members": [
+                ["member_no", "name", "status"],
+                ["1001", "Alice", "ACTIVE"],
+            ],
+            "Ignored": [
+                ["unused"],
+                ["value"],
+            ],
+        },
+    )
+
+    exit_code = run_draft_spec_xlsx(target_dir)
+    stdout = capsys.readouterr().out
+
+    assert exit_code == 4
+    assert "multiple sheets" in stdout
+    assert "provide --sheet" in stdout
+
+
+def test_draft_spec_xlsx_fails_for_missing_sheet(tmp_path: Path, capsys) -> None:
+    target_dir = tmp_path / "demo"
+    assert main(["init", str(target_dir)]) == 0
+
+    workbook_path = target_dir / "fixtures" / "members.xlsx"
+    write_xlsx_workbook(
+        workbook_path,
+        {
+            "Members": [
+                ["member_no", "name", "status"],
+                ["1001", "Alice", "ACTIVE"],
+            ]
+        },
+    )
+
+    exit_code = run_draft_spec_xlsx(target_dir, "MissingSheet")
+    stdout = capsys.readouterr().out
+
+    assert exit_code == 4
+    assert "MissingSheet" in stdout
+    assert "available sheets" in stdout
+
+
+def test_draft_spec_xlsx_fails_for_duplicate_headers(tmp_path: Path, capsys) -> None:
+    target_dir = tmp_path / "demo"
+    assert main(["init", str(target_dir)]) == 0
+
+    workbook_path = target_dir / "fixtures" / "members.xlsx"
+    write_xlsx_workbook(
+        workbook_path,
+        {
+            "Members": [
+                ["member_no", "name", "name"],
+                ["1001", "Alice", "ACTIVE"],
+            ]
+        },
+    )
+
+    exit_code = run_draft_spec_xlsx(target_dir, "Members")
+    stdout = capsys.readouterr().out
+
+    assert exit_code == 4
+    assert "duplicate headers" in stdout
+
+
 def test_draft_spec_accepts_explicit_heuristic_adapter_name(tmp_path: Path) -> None:
     target_dir = tmp_path / "demo"
     assert main(["init", str(target_dir)]) == 0
@@ -1494,6 +1604,7 @@ def test_draft_spec_accepts_explicit_heuristic_adapter_name(tmp_path: Path) -> N
     evidence = json.loads(draft_spec_path.with_suffix(".evidence.json").read_text(encoding="utf-8"))
     assert evidence["adapter_id"] == "heuristic-bootstrap"
     assert evidence["requested_model"] == "heuristic-bootstrap"
+    assert evidence["model_resolution_source"] == "requested"
 
 
 def test_draft_spec_accepts_heuristic_alias_name(tmp_path: Path) -> None:
@@ -1527,6 +1638,7 @@ def test_draft_spec_accepts_heuristic_alias_name(tmp_path: Path) -> None:
     assert evidence["adapter_id"] == "heuristic-bootstrap"
     assert evidence["model_label"] == "heuristic-bootstrap"
     assert evidence["requested_model"] == "local-heuristic"
+    assert evidence["model_resolution_source"] == "requested"
 
 
 def test_draft_spec_fails_for_unknown_adapter_name(tmp_path: Path, capsys) -> None:
@@ -1559,132 +1671,71 @@ def test_draft_spec_fails_for_unknown_adapter_name(tmp_path: Path, capsys) -> No
     assert exit_code == 10
     assert "unknown draft adapter" in stdout
     assert "heuristic-bootstrap" in stdout
+    assert "local-heuristic->heuristic-bootstrap" in stdout
+    assert "openai-chat-completions" in stdout
+    assert "openai-chat->openai-chat-completions" in stdout
 
 
-def test_draft_spec_supports_openai_responses_adapter_with_stubbed_request(tmp_path: Path) -> None:
+def test_register_draft_adapter_rejects_conflicting_duplicate_handler() -> None:
+    adapter_id = "unit-test-adapter"
+    original_handler = draft_adapter_module._ADAPTERS.pop(adapter_id, None)
+
+    def handler_one(context: object) -> object:
+        return context
+
+    def handler_two(context: object) -> object:
+        return context
+
+    try:
+        draft_adapter_module.register_draft_adapter(adapter_id, handler_one)
+        with pytest.raises(draft_adapter_module.DraftAdapterError, match="already registered"):
+            draft_adapter_module.register_draft_adapter(adapter_id, handler_two)
+    finally:
+        draft_adapter_module._ADAPTERS.pop(adapter_id, None)
+        if original_handler is not None:
+            draft_adapter_module._ADAPTERS[adapter_id] = original_handler
+
+
+def test_draft_spec_supports_openai_responses_adapter_with_stubbed_request(tmp_path: Path, openai_responses_harness) -> None:
     target_dir = tmp_path / "demo"
     assert main(["init", str(target_dir)]) == 0
 
-    source_path = target_dir / "fixtures" / "members.csv"
-    source_path.write_text(
+    openai_responses_harness.prepare_members_inputs(
+        target_dir,
         "member_no,name,status\n1001,Alice,ACTIVE_OLD\n1002,Bob,INACTIVE_OLD\n",
-        encoding="utf-8",
     )
+    openai_responses_harness.stub_request_field_hints(model_name="gpt-5.2")
+    draft_spec_path = target_dir / "specs" / "draft-mapping.yaml"
 
-    code_table_path = target_dir / "refs" / "status-codes.csv"
-    code_table_path.parent.mkdir(parents=True, exist_ok=True)
-    code_table_path.write_text(
-        "field,source,target\nstatus_code,ACTIVE_OLD,ACTIVE\nstatus_code,INACTIVE_OLD,INACTIVE\n",
-        encoding="utf-8",
-    )
-
-    original_request = draft_spec_module.request_openai_field_hints
-
-    def fake_request(context: object, model_name: str) -> dict[str, dict[str, object]]:
-        assert model_name == "gpt-5.2"
-        return {
-            "member_id": {"source_column": "member_no", "transform": "copy"},
-            "full_name": {"source_column": "name", "transform": "copy"},
-            "status_code": {"source_column": "status", "transform": "code_map"},
-        }
-
-    draft_spec_module.request_openai_field_hints = fake_request
-    try:
-        draft_spec_path = target_dir / "specs" / "draft-mapping.yaml"
-        assert main(
-            [
-                "--project-dir",
-                str(target_dir),
-                "draft-spec",
-                "--source",
-                "fixtures/members.csv",
-                "--schema",
-                "schemas/target-schema.yaml",
-                "--code-table",
-                "refs/status-codes.csv",
-                "--model",
-                "openai-responses:gpt-5.2",
-                "--out",
-                "specs/draft-mapping.yaml",
-            ]
-        ) == 0
-    finally:
-        draft_spec_module.request_openai_field_hints = original_request
+    assert run_openai_draft_spec(target_dir, "openai-responses:gpt-5.2") == 0
 
     evidence = json.loads(draft_spec_path.with_suffix(".evidence.json").read_text(encoding="utf-8"))
     assert evidence["adapter_id"] == "openai-responses"
     assert evidence["model_label"] == "gpt-5.2"
     assert evidence["requested_model"] == "openai-responses:gpt-5.2"
+    assert evidence["model_resolution_source"] == "requested"
 
 
-def test_draft_spec_openai_adapter_retries_transient_failure(tmp_path: Path) -> None:
+def test_draft_spec_openai_adapter_retries_transient_failure(tmp_path: Path, openai_responses_harness) -> None:
     target_dir = tmp_path / "demo"
     assert main(["init", str(target_dir)]) == 0
 
-    source_path = target_dir / "fixtures" / "members.csv"
-    source_path.write_text(
+    openai_responses_harness.prepare_members_inputs(
+        target_dir,
         "member_no,name,status\n1001,Alice,ACTIVE_OLD\n1002,Bob,INACTIVE_OLD\n",
-        encoding="utf-8",
     )
-    code_table_path = target_dir / "refs" / "status-codes.csv"
-    code_table_path.parent.mkdir(parents=True, exist_ok=True)
-    code_table_path.write_text(
-        "field,source,target\nstatus_code,ACTIVE_OLD,ACTIVE\nstatus_code,INACTIVE_OLD,INACTIVE\n",
-        encoding="utf-8",
-    )
-
-    original_send = draft_spec_module.send_openai_responses_request
-    previous_api_key = os.environ.get("OPENAI_API_KEY")
-    previous_attempts = os.environ.get("OPENAI_HTTP_MAX_ATTEMPTS")
-    os.environ["OPENAI_API_KEY"] = "test-key"
-    os.environ["OPENAI_HTTP_MAX_ATTEMPTS"] = "2"
+    openai_responses_harness.set_env(OPENAI_API_KEY="test-key", OPENAI_HTTP_MAX_ATTEMPTS="2")
     calls = {"count": 0}
 
     def fake_send(request: object, timeout_seconds: float) -> object:
         calls["count"] += 1
         if calls["count"] == 1:
-            raise urllib.error.URLError("temporary network error")
-        return {
-            "output_text": json.dumps(
-                {
-                    "field_hints": [
-                        {"field_name": "member_id", "source_column": "member_no", "transform": "copy", "reason": "exact"},
-                        {"field_name": "full_name", "source_column": "name", "transform": "copy", "reason": "exact"},
-                        {"field_name": "status_code", "source_column": "status", "transform": "code_map", "reason": "code table"},
-                    ]
-                }
-            )
-        }
+            raise openai_responses_harness.network_error("temporary network error")
+        return openai_responses_harness.success_payload()
 
-    draft_spec_module.send_openai_responses_request = fake_send
-    try:
-        assert main(
-            [
-                "--project-dir",
-                str(target_dir),
-                "draft-spec",
-                "--source",
-                "fixtures/members.csv",
-                "--schema",
-                "schemas/target-schema.yaml",
-                "--code-table",
-                "refs/status-codes.csv",
-                "--model",
-                "openai-responses:gpt-5.2",
-                "--out",
-                "specs/draft-mapping.yaml",
-            ]
-        ) == 0
-    finally:
-        draft_spec_module.send_openai_responses_request = original_send
-        if previous_api_key is None:
-            os.environ.pop("OPENAI_API_KEY", None)
-        else:
-            os.environ["OPENAI_API_KEY"] = previous_api_key
-        if previous_attempts is None:
-            os.environ.pop("OPENAI_HTTP_MAX_ATTEMPTS", None)
-        else:
-            os.environ["OPENAI_HTTP_MAX_ATTEMPTS"] = previous_attempts
+    openai_responses_harness.stub_send(fake_send)
+
+    assert run_openai_draft_spec(target_dir, "openai-responses:gpt-5.2") == 0
 
     assert calls["count"] == 2
 
@@ -1725,66 +1776,280 @@ def test_draft_spec_openai_adapter_requires_model_name_or_env(tmp_path: Path, ca
     assert "OPENAI_DRAFT_MODEL" in stdout
 
 
-def test_draft_spec_openai_adapter_uses_env_model_when_suffix_is_empty(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("raw_timeout", "expected_message"),
+    [
+        ("abc", "OPENAI_HTTP_TIMEOUT must be numeric"),
+        ("0", "OPENAI_HTTP_TIMEOUT must be greater than zero"),
+    ],
+)
+def test_draft_spec_openai_adapter_validates_timeout_env(
+    tmp_path: Path,
+    capsys,
+    openai_responses_harness,
+    raw_timeout: str,
+    expected_message: str,
+) -> None:
     target_dir = tmp_path / "demo"
     assert main(["init", str(target_dir)]) == 0
 
-    source_path = target_dir / "fixtures" / "members.csv"
-    source_path.write_text(
+    openai_responses_harness.prepare_members_inputs(
+        target_dir,
+        "member_no,name,status\n1001,Alice,ACTIVE_OLD\n",
+    )
+    openai_responses_harness.set_env(OPENAI_API_KEY="test-key", OPENAI_HTTP_TIMEOUT=raw_timeout)
+
+    exit_code = run_openai_draft_spec(target_dir, "openai-responses:gpt-5.2")
+    stdout = capsys.readouterr().out
+
+    assert exit_code == 10
+    assert expected_message in stdout
+
+
+@pytest.mark.parametrize(
+    ("raw_attempts", "expected_message"),
+    [
+        ("abc", "OPENAI_HTTP_MAX_ATTEMPTS must be an integer"),
+        ("0", "OPENAI_HTTP_MAX_ATTEMPTS must be between 1 and 5"),
+        ("6", "OPENAI_HTTP_MAX_ATTEMPTS must be between 1 and 5"),
+    ],
+)
+def test_draft_spec_openai_adapter_validates_max_attempts_env(
+    tmp_path: Path,
+    capsys,
+    openai_responses_harness,
+    raw_attempts: str,
+    expected_message: str,
+) -> None:
+    target_dir = tmp_path / "demo"
+    assert main(["init", str(target_dir)]) == 0
+
+    openai_responses_harness.prepare_members_inputs(
+        target_dir,
+        "member_no,name,status\n1001,Alice,ACTIVE_OLD\n",
+    )
+    openai_responses_harness.set_env(OPENAI_API_KEY="test-key", OPENAI_HTTP_MAX_ATTEMPTS=raw_attempts)
+
+    exit_code = run_openai_draft_spec(target_dir, "openai-responses:gpt-5.2")
+    stdout = capsys.readouterr().out
+
+    assert exit_code == 10
+    assert expected_message in stdout
+
+
+def test_draft_spec_openai_adapter_uses_env_model_when_suffix_is_empty(tmp_path: Path, openai_responses_harness) -> None:
+    target_dir = tmp_path / "demo"
+    assert main(["init", str(target_dir)]) == 0
+
+    openai_responses_harness.prepare_members_inputs(
+        target_dir,
         "member_no,name,status\n1001,Alice,ACTIVE_OLD\n1002,Bob,INACTIVE_OLD\n",
-        encoding="utf-8",
     )
+    openai_responses_harness.set_env(OPENAI_DRAFT_MODEL="gpt-5.2")
+    openai_responses_harness.stub_request_field_hints(model_name="gpt-5.2")
+    draft_spec_path = target_dir / "specs" / "draft-mapping.yaml"
 
-    code_table_path = target_dir / "refs" / "status-codes.csv"
-    code_table_path.parent.mkdir(parents=True, exist_ok=True)
-    code_table_path.write_text(
-        "field,source,target\nstatus_code,ACTIVE_OLD,ACTIVE\nstatus_code,INACTIVE_OLD,INACTIVE\n",
-        encoding="utf-8",
-    )
-
-    original_request = draft_spec_module.request_openai_field_hints
-    previous_model = os.environ.get("OPENAI_DRAFT_MODEL")
-    os.environ["OPENAI_DRAFT_MODEL"] = "gpt-5.2"
-
-    def fake_request(context: object, model_name: str) -> dict[str, dict[str, object]]:
-        assert model_name == "gpt-5.2"
-        return {
-            "member_id": {"source_column": "member_no", "transform": "copy"},
-            "full_name": {"source_column": "name", "transform": "copy"},
-            "status_code": {"source_column": "status", "transform": "code_map"},
-        }
-
-    draft_spec_module.request_openai_field_hints = fake_request
-    try:
-        draft_spec_path = target_dir / "specs" / "draft-mapping.yaml"
-        assert main(
-            [
-                "--project-dir",
-                str(target_dir),
-                "draft-spec",
-                "--source",
-                "fixtures/members.csv",
-                "--schema",
-                "schemas/target-schema.yaml",
-                "--code-table",
-                "refs/status-codes.csv",
-                "--model",
-                "openai-responses:",
-                "--out",
-                "specs/draft-mapping.yaml",
-            ]
-        ) == 0
-    finally:
-        draft_spec_module.request_openai_field_hints = original_request
-        if previous_model is None:
-            os.environ.pop("OPENAI_DRAFT_MODEL", None)
-        else:
-            os.environ["OPENAI_DRAFT_MODEL"] = previous_model
+    assert run_openai_draft_spec(target_dir, "openai-responses:") == 0
 
     evidence = json.loads(draft_spec_path.with_suffix(".evidence.json").read_text(encoding="utf-8"))
     assert evidence["adapter_id"] == "openai-responses"
     assert evidence["model_label"] == "gpt-5.2"
     assert evidence["requested_model"] == "openai-responses:"
+    assert evidence["model_resolution_source"] == "env-fallback"
+
+
+def test_draft_spec_openai_adapter_fails_closed_for_invalid_json_payload(tmp_path: Path, capsys, openai_responses_harness) -> None:
+    target_dir = tmp_path / "demo"
+    assert main(["init", str(target_dir)]) == 0
+
+    openai_responses_harness.prepare_members_inputs(
+        target_dir,
+        "member_no,name,status\n1001,Alice,ACTIVE_OLD\n",
+    )
+    openai_responses_harness.set_env(OPENAI_API_KEY="test-key")
+
+    def fake_send(request: object, timeout_seconds: float) -> object:
+        return {"output_text": "not-json"}
+
+    openai_responses_harness.stub_send(fake_send)
+    exit_code = run_openai_draft_spec(target_dir, "openai-responses:gpt-5.2")
+
+    stdout = capsys.readouterr().out
+    assert exit_code == 10
+    assert "valid JSON" in stdout
+
+
+def test_draft_spec_openai_adapter_fails_closed_when_output_text_is_missing(tmp_path: Path, capsys, openai_responses_harness) -> None:
+    target_dir = tmp_path / "demo"
+    assert main(["init", str(target_dir)]) == 0
+
+    openai_responses_harness.prepare_members_inputs(
+        target_dir,
+        "member_no,name,status\n1001,Alice,ACTIVE_OLD\n",
+    )
+    openai_responses_harness.set_env(OPENAI_API_KEY="test-key")
+
+    def fake_send(request: object, timeout_seconds: float) -> object:
+        return {"output": [{"content": [{"type": "message", "text": "ignored"}]}]}
+
+    openai_responses_harness.stub_send(fake_send)
+    exit_code = run_openai_draft_spec(target_dir, "openai-responses:gpt-5.2")
+
+    stdout = capsys.readouterr().out
+    assert exit_code == 10
+    assert "output_text" in stdout
+
+
+@pytest.mark.parametrize(
+    ("status_code", "reason"),
+    [
+        (429, "Too Many Requests"),
+        (500, "Internal Server Error"),
+    ],
+)
+def test_draft_spec_openai_adapter_retries_retryable_http_error(
+    tmp_path: Path,
+    openai_responses_harness,
+    status_code: int,
+    reason: str,
+) -> None:
+    target_dir = tmp_path / "demo"
+    assert main(["init", str(target_dir)]) == 0
+
+    openai_responses_harness.prepare_members_inputs(
+        target_dir,
+        "member_no,name,status\n1001,Alice,ACTIVE_OLD\n1002,Bob,INACTIVE_OLD\n",
+    )
+    openai_responses_harness.set_env(OPENAI_API_KEY="test-key", OPENAI_HTTP_MAX_ATTEMPTS="2")
+    calls = {"count": 0}
+
+    def fake_send(request: object, timeout_seconds: float) -> object:
+        calls["count"] += 1
+        if calls["count"] == 1:
+            raise openai_responses_harness.http_error(status_code, '{"error":"retryable"}', reason)
+        return openai_responses_harness.success_payload()
+
+    openai_responses_harness.stub_send(fake_send)
+
+    assert run_openai_draft_spec(target_dir, "openai-responses:gpt-5.2") == 0
+
+    assert calls["count"] == 2
+
+
+def test_draft_spec_openai_adapter_fails_closed_for_non_retryable_http_error(
+    tmp_path: Path,
+    capsys,
+    openai_responses_harness,
+) -> None:
+    target_dir = tmp_path / "demo"
+    assert main(["init", str(target_dir)]) == 0
+
+    openai_responses_harness.prepare_members_inputs(
+        target_dir,
+        "member_no,name,status\n1001,Alice,ACTIVE_OLD\n",
+    )
+    openai_responses_harness.set_env(OPENAI_API_KEY="test-key")
+
+    def fake_send(request: object, timeout_seconds: float) -> object:
+        raise openai_responses_harness.http_error(400, '{"error":"bad request"}', "Bad Request")
+
+    openai_responses_harness.stub_send(fake_send)
+    exit_code = run_openai_draft_spec(target_dir, "openai-responses:gpt-5.2")
+
+    stdout = capsys.readouterr().out
+    assert exit_code == 10
+    assert "400" in stdout
+    assert "bad request" in stdout
+
+
+def test_draft_spec_supports_openai_chat_completions_adapter_with_stubbed_request(
+    tmp_path: Path,
+    openai_responses_harness,
+) -> None:
+    target_dir = tmp_path / "demo"
+    assert main(["init", str(target_dir)]) == 0
+
+    openai_responses_harness.prepare_members_inputs(
+        target_dir,
+        "member_no,name,status\n1001,Alice,ACTIVE_OLD\n1002,Bob,INACTIVE_OLD\n",
+    )
+    openai_responses_harness.stub_chat_request_field_hints(model_name="gpt-5.2")
+    draft_spec_path = target_dir / "specs" / "draft-mapping.yaml"
+
+    assert run_openai_draft_spec(target_dir, "openai-chat-completions:gpt-5.2") == 0
+
+    evidence = json.loads(draft_spec_path.with_suffix(".evidence.json").read_text(encoding="utf-8"))
+    assert evidence["adapter_id"] == "openai-chat-completions"
+    assert evidence["model_label"] == "gpt-5.2"
+    assert evidence["requested_model"] == "openai-chat-completions:gpt-5.2"
+    assert evidence["model_resolution_source"] == "requested"
+
+
+def test_draft_spec_accepts_openai_chat_alias_name(tmp_path: Path, openai_responses_harness) -> None:
+    target_dir = tmp_path / "demo"
+    assert main(["init", str(target_dir)]) == 0
+
+    openai_responses_harness.prepare_members_inputs(
+        target_dir,
+        "member_no,name,status\n1001,Alice,ACTIVE_OLD\n1002,Bob,INACTIVE_OLD\n",
+    )
+    openai_responses_harness.stub_chat_request_field_hints(model_name="gpt-5.2")
+    draft_spec_path = target_dir / "specs" / "draft-mapping.yaml"
+
+    assert run_openai_draft_spec(target_dir, "openai-chat:gpt-5.2") == 0
+
+    evidence = json.loads(draft_spec_path.with_suffix(".evidence.json").read_text(encoding="utf-8"))
+    assert evidence["adapter_id"] == "openai-chat-completions"
+    assert evidence["model_label"] == "gpt-5.2"
+    assert evidence["requested_model"] == "openai-chat:gpt-5.2"
+    assert evidence["model_resolution_source"] == "requested"
+
+
+def test_draft_spec_openai_chat_completions_fails_closed_when_message_content_is_missing(
+    tmp_path: Path,
+    capsys,
+    openai_responses_harness,
+) -> None:
+    target_dir = tmp_path / "demo"
+    assert main(["init", str(target_dir)]) == 0
+
+    openai_responses_harness.prepare_members_inputs(
+        target_dir,
+        "member_no,name,status\n1001,Alice,ACTIVE_OLD\n",
+    )
+    openai_responses_harness.set_env(OPENAI_API_KEY="test-key")
+
+    def fake_send(request: object, timeout_seconds: float) -> object:
+        return {"choices": [{"message": {"content": ""}}]}
+
+    openai_responses_harness.stub_chat_send(fake_send)
+    exit_code = run_openai_draft_spec(target_dir, "openai-chat-completions:gpt-5.2")
+
+    stdout = capsys.readouterr().out
+    assert exit_code == 10
+    assert "message content" in stdout
+
+
+def test_draft_spec_openai_chat_completions_requires_api_key(
+    tmp_path: Path,
+    capsys,
+    openai_responses_harness,
+) -> None:
+    target_dir = tmp_path / "demo"
+    assert main(["init", str(target_dir)]) == 0
+
+    openai_responses_harness.prepare_members_inputs(
+        target_dir,
+        "member_no,name,status\n1001,Alice,ACTIVE_OLD\n",
+    )
+    openai_responses_harness.set_env(OPENAI_API_KEY=None)
+
+    exit_code = run_openai_draft_spec(target_dir, "openai-chat-completions:gpt-5.2")
+    stdout = capsys.readouterr().out
+
+    assert exit_code == 10
+    assert "OPENAI_API_KEY" in stdout
+    assert "openai-chat-completions" in stdout
 
 
 def test_reconcile_fails_closed_when_export_artifact_is_tampered(tmp_path: Path, capsys) -> None:
@@ -1997,6 +2262,67 @@ def test_repository_fixture_members_review_needed_e2e_matches_expected_outcome(t
         (not sample["source_value"]) or sample["source_value"].startswith("redacted:")
         for sample in reconcile_summary["sample_issues"]
     )
+
+
+def test_repository_fixture_members_zero_loadable_e2e_matches_expected_outcome(tmp_path: Path) -> None:
+    target_dir = tmp_path / "demo"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    scenario_dir = copy_fixture_scenario("members-zero-loadable", target_dir)
+    expected = load_yaml_document(scenario_dir / "expected-outcome.yaml")
+
+    run_dir = target_dir / "runs" / "members-zero-loadable"
+    report_path = target_dir / "reports" / "members-zero-loadable-sign-off.md"
+
+    assert main(
+        [
+            "--project-dir",
+            str(target_dir),
+            "validate-spec",
+            "--spec",
+            "fixtures/scenarios/members-zero-loadable/spec-approved.yaml",
+        ]
+    ) == 0
+    assert main(
+        [
+            "--project-dir",
+            str(target_dir),
+            "dry-run",
+            "--source",
+            "fixtures/scenarios/members-zero-loadable/source.csv",
+            "--spec",
+            "fixtures/scenarios/members-zero-loadable/spec-approved.yaml",
+            "--out-dir",
+            str(run_dir),
+        ]
+    ) == 0
+    assert main(
+        [
+            "--project-dir",
+            str(target_dir),
+            "reconcile",
+            "--run",
+            str(run_dir),
+            "--out",
+            str(report_path),
+        ]
+    ) == 0
+
+    dry_run_summary = json.loads((run_dir / "dry-run-summary.json").read_text(encoding="utf-8"))
+    reconcile_summary = json.loads((run_dir / "reconciliation-summary.json").read_text(encoding="utf-8"))
+
+    assert dry_run_summary["source_row_count"] == expected["dry_run"]["source_row_count"]
+    assert dry_run_summary["loadable_row_count"] == expected["dry_run"]["loadable_row_count"]
+    assert dry_run_summary["rejected_row_count"] == expected["dry_run"]["rejected_row_count"]
+    assert dry_run_summary["issue_count"] == expected["dry_run"]["issue_count"]
+    assert reconcile_summary["verdict"] == expected["reconcile"]["verdict"]
+    assert reconcile_summary["rule_summary"] == expected["reconcile"]["rule_summary"]
+    assert reconcile_summary["blocker_issue_summary"] == expected["reconcile"]["blocker_issue_summary"]
+    assert reconcile_summary["review_issue_summary"] == expected["reconcile"]["review_issue_summary"]
+    assert any(
+        factor["category"] == "loadable_rows" and factor["code"] == "zero_remaining"
+        for factor in reconcile_summary["verdict_factors"]
+    )
+    assert "reject 원인" in reconcile_summary["recommended_next_action"]
 
 
 def test_repository_fixture_members_export_integrity_fails_closed_on_tampered_artifact(tmp_path: Path, capsys) -> None:

@@ -1,0 +1,38 @@
+spec_id: members_zero_loadable_fixture
+version: v1.0.0
+status: approved
+target_table: public.members
+schema_ref: schema.yaml
+source:
+  path: source.csv
+  type: csv
+approval:
+  required: true
+  status: approved
+  approver_id: fixture-lead
+  decision: approved
+  decision_note: repository zero-loadable fixture baseline
+  approved_at: "2026-04-01T00:00:00Z"
+mappings:
+  - target_field: member_id
+    source_column: member_no
+    transform: copy
+  - target_field: full_name
+    source_column: name
+    transform: copy
+  - target_field: status_code
+    source_column: status
+    transform: copy
+rules:
+  - field: member_id
+    type: required
+  - field: full_name
+    type: required
+  - field: status_code
+    type: required
+  - field: status_code
+    type: allowed_values
+    params:
+      values:
+        - ACTIVE
+        - INACTIVE

@@ -7,9 +7,11 @@
 1. 이 문서
 2. [Roadmap](/Users/Agent/ps-workspace/migration-kit/docs/roadmap.md)
 3. [Next Product Cut](/Users/Agent/ps-workspace/migration-kit/docs/next-product-cut.md)
-4. [MVP Spec](/Users/Agent/ps-workspace/migration-kit/docs/mvp-spec.md)
-5. [CLI Contract](/Users/Agent/ps-workspace/migration-kit/docs/cli-contract.md)
-6. [Implementation Plan](/Users/Agent/ps-workspace/migration-kit/docs/implementation-plan.md)
+4. [Adapter/Provider Backlog](/Users/Agent/ps-workspace/migration-kit/docs/adapter-provider-backlog.md)
+5. [OpenAI-Compatible Provider Guide](/Users/Agent/ps-workspace/migration-kit/docs/openai-compatible-provider-guide.md)
+6. [MVP Spec](/Users/Agent/ps-workspace/migration-kit/docs/mvp-spec.md)
+7. [CLI Contract](/Users/Agent/ps-workspace/migration-kit/docs/cli-contract.md)
+8. [Implementation Plan](/Users/Agent/ps-workspace/migration-kit/docs/implementation-plan.md)
 
 ## 현재 상태
 - MVP 핵심 흐름 완료
@@ -30,19 +32,29 @@
   - 진행중: 없음
 - 선택된 next cut:
   - `draft-spec adapter expansion`
+  - 상태: closeout 완료
+- 후속 adapter/provider 검토:
+  - [adapter-provider-backlog.md](/Users/Agent/ps-workspace/migration-kit/docs/adapter-provider-backlog.md)에서만 관리
+- OpenAI-compatible 운영 참고:
+  - [openai-compatible-provider-guide.md](/Users/Agent/ps-workspace/migration-kit/docs/openai-compatible-provider-guide.md)
 
 ## 핵심 동작 메모
 ### `draft-spec`
 - adapter registry 뒤에서 동작
 - 지원 adapter:
   - `heuristic-bootstrap`
+  - `openai-chat-completions:<model-name>`
   - `openai-responses:<model-name>`
-  - alias: `heuristic`, `local-heuristic`
+  - alias: `heuristic`, `local-heuristic`, `openai-chat`
+- registry는 conflicting duplicate adapter registration을 차단한다
 - evidence:
   - `adapter_id`
   - `model_label`
+  - `model_resolution_source`
   - `requested_model`
 - AI 결과만으로 최종 spec을 확정하지 않고 결정론적 post-processing 수행
+- `openai-responses`는 invalid JSON / missing output_text에서 fail-closed
+- `openai-chat-completions`는 missing message content에서 fail-closed
 
 ### `dry-run`
 - `csv`, `xlsx` 단일 시트 지원
@@ -107,11 +119,16 @@
 - fixture:
   - [members](/Users/Agent/ps-workspace/migration-kit/fixtures/scenarios/members)
   - [members-review-needed](/Users/Agent/ps-workspace/migration-kit/fixtures/scenarios/members-review-needed)
+  - [members-zero-loadable](/Users/Agent/ps-workspace/migration-kit/fixtures/scenarios/members-zero-loadable)
   - [members-export-integrity](/Users/Agent/ps-workspace/migration-kit/fixtures/scenarios/members-export-integrity)
   - [applications](/Users/Agent/ps-workspace/migration-kit/fixtures/scenarios/applications)
 - adapter edge case:
   - heuristic alias normalization
+  - `openai-chat` alias normalization
   - `openai-responses:` + `OPENAI_DRAFT_MODEL` fallback
+- xlsx edge case:
+  - `draft-spec` multi-sheet requires explicit `--sheet`
+  - `draft-spec` missing sheet / duplicate header fail-closed
 - workflow edge case:
   - policy variation semantics auto-link
 
@@ -126,22 +143,29 @@
 - 구현:
   - Responses API 기반
   - stdlib `urllib.request`
-  - transient 실패는 bounded retry 후 fail-closed
+  - transient 실패와 retryable HTTP `429/5xx`는 bounded retry 후 fail-closed
+  - non-retryable HTTP `4xx`와 invalid payload는 즉시 fail-closed
+  - `OPENAI_HTTP_TIMEOUT`은 numeric/positive여야 한다
+  - `OPENAI_HTTP_MAX_ATTEMPTS`는 integer `1..5`여야 한다
+  - 테스트 harness:
+    - [tests/conftest.py](/Users/Agent/ps-workspace/migration-kit/tests/conftest.py)의 `openai_responses_harness`
 
 ## 검증 상태
 - 반복 확인 명령:
   - `make setup-dev`
   - `make check`
-- 2026-03-25 기준 최신 결과:
-  - `41 passed`
+- 2026-04-01 기준 최신 결과:
+  - `60 passed`
 - 주의:
   - 시스템 Python은 PEP 668 외부 관리 환경
   - 로컬 `.venv` 기준 실행이 안전
 
 ## 다음 세션 시작점
 1. [Next Product Cut](/Users/Agent/ps-workspace/migration-kit/docs/next-product-cut.md) 범위를 먼저 확인
-2. 구현과 [README.md](/Users/Agent/ps-workspace/migration-kit/README.md), [Roadmap](/Users/Agent/ps-workspace/migration-kit/docs/roadmap.md) 서술 차이 확인
-3. 새 작업 전 `make check`
+2. adapter/provider 확장 검토가 필요하면 [adapter-provider-backlog.md](/Users/Agent/ps-workspace/migration-kit/docs/adapter-provider-backlog.md)만 추가로 확인
+3. OpenAI-compatible endpoint 연결 작업이면 [openai-compatible-provider-guide.md](/Users/Agent/ps-workspace/migration-kit/docs/openai-compatible-provider-guide.md)를 같이 확인
+4. 구현과 [README.md](/Users/Agent/ps-workspace/migration-kit/README.md), [Roadmap](/Users/Agent/ps-workspace/migration-kit/docs/roadmap.md) 서술 차이 확인
+5. 새 작업 전 `make check`
 
 ## 빠른 명령
 ```bash

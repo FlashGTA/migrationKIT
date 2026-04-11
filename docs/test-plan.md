@@ -20,6 +20,8 @@ MVP가 `재현 가능성`, `설명 가능성`, `fail-closed` 원칙을 만족하
 - `spec.source.sheet`가 있으면 CLI `--sheet` 없이도 해당 시트를 사용한다
 - missing sheet fails explicitly
 - duplicate headers are detected
+- `draft-spec`도 xlsx 다중 시트에서 `--sheet` 누락 시 fail-closed 해야 한다
+- `draft-spec`도 xlsx missing sheet, duplicate header를 명시적으로 차단해야 한다
 
 ### 3. Validation Tests
 - required field violation becomes reject
@@ -32,7 +34,7 @@ MVP가 `재현 가능성`, `설명 가능성`, `fail-closed` 원칙을 만족하
 - row issue includes row number and field name
 - mixed success/reject cases produce correct counts
 - Blue Team dry-run 결과가 Red Team 검수 입력으로 충분한지 확인
-- 저장소 고정 fixture `members`, `members-review-needed`, `members-export-integrity`, `applications`가 기대 verdict와 fail-closed 경로를 재현한다
+- 저장소 고정 fixture `members`, `members-review-needed`, `members-zero-loadable`, `members-export-integrity`, `applications`가 기대 verdict와 fail-closed 경로를 재현한다
 
 ### 5. Artifact Tests
 - `rejects.csv` includes masked values and issue codes by default
@@ -49,6 +51,7 @@ MVP가 `재현 가능성`, `설명 가능성`, `fail-closed` 원칙을 만족하
 - verdict가 counts와 rule summary에 모순되지 않는다
 - Red Team verdict가 remediation summary와 연결된다
 - `unknown_code` 같은 blocker issue는 `blocked`로 분류된다
+- blocker가 없어도 loadable row가 0이면 `blocked`로 분류된다
 - `required_missing`, `rule_violation`, `type_mismatch`는 `review-needed` 근거로 남는다
 - reconciliation summary는 `field_issue_summary`, `top_row_issue_summary`, `sample_issues`를 남긴다
 
@@ -63,11 +66,21 @@ MVP가 `재현 가능성`, `설명 가능성`, `fail-closed` 원칙을 만족하
 - AI suggestion never marks row as loadable directly
 - unsupported AI suggestion is rejected by deterministic validator
 - `draft-spec` bootstrap은 evidence file을 남기고, unsupported hint/code-table format은 fail-closed 한다
-- unknown adapter name은 명시적으로 실패하고, supported adapter 목록을 노출한다
+- unknown adapter name은 명시적으로 실패하고, supported adapter/alias 목록을 노출한다
 - heuristic adapter alias는 `heuristic-bootstrap`으로 정규화돼 같은 결과를 내야 한다
+- `openai-chat` alias는 `openai-chat-completions`으로 정규화돼 같은 결과를 내야 한다
 - `openai-responses:`처럼 model suffix가 비어 있으면 `OPENAI_DRAFT_MODEL` fallback을 사용할 수 있어야 한다
-- `openai-responses:<model-name>` 경로는 네트워크 호출 함수 stub으로도 회귀 검증 가능해야 한다
+- evidence metadata는 `default`, `requested`, `env-fallback` 같은 model resolution source를 남겨야 한다
+- `openai-responses:<model-name>` 경로는 `tests/conftest.py`의 공용 harness로 회귀 검증 가능해야 한다
+- `openai-chat-completions:<model-name>` 경로도 같은 harness 패턴으로 회귀 검증 가능해야 한다
+- `OPENAI_HTTP_TIMEOUT` invalid value는 즉시 fail-closed 해야 한다
+- `OPENAI_HTTP_MAX_ATTEMPTS` invalid value는 즉시 fail-closed 해야 한다
+- `openai-chat-completions`도 `OPENAI_API_KEY` 없으면 즉시 fail-closed 해야 한다
 - transient network failure에서 bounded retry 후 성공 가능해야 한다
+- retryable HTTP `429`, `500`은 bounded retry 대상이어야 한다
+- non-retryable HTTP `4xx` 계열은 즉시 fail-closed 해야 한다
+- invalid JSON payload, missing output_text, missing chat message content는 fail-closed 해야 한다
+- conflicting duplicate adapter registration은 즉시 차단해야 한다
 
 ### 9. Approval Gate Tests
 - `approve-spec` 이후에만 `export-load` 가능

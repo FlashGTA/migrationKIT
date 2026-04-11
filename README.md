@@ -4,8 +4,9 @@
 
 ## Status
 - MVP 로드맵 구현과 `roadmap wrap-up` 완료
-- 현재 남은 일은 `next product cut` 결정과 소규모 optional backlog 정리
-- 최신 기준 검증: `make check` -> `41 passed`
+- 선택된 `next product cut` closeout 완료
+- 현재 남은 일은 소규모 optional backlog 정리
+- 최신 기준 검증: `make check` -> `60 passed`
 
 ## Core Surface
 - 사용자 명령:
@@ -26,8 +27,9 @@
 - target metadata: schema `yaml`, optional code table/hints
 - draft adapter:
   - `heuristic-bootstrap`
+  - `openai-chat-completions:<model-name>`
   - `openai-responses:<model-name>`
-  - alias: `heuristic`, `local-heuristic`
+  - alias: `heuristic`, `local-heuristic`, `openai-chat`
 - deterministic fail-closed:
   - unknown field / transform / transform params
   - spec approval missing
@@ -40,6 +42,7 @@
 ## Regression Baseline
 - [members](/Users/Agent/ps-workspace/migration-kit/fixtures/scenarios/members): `go`
 - [members-review-needed](/Users/Agent/ps-workspace/migration-kit/fixtures/scenarios/members-review-needed): `review-needed`
+- [members-zero-loadable](/Users/Agent/ps-workspace/migration-kit/fixtures/scenarios/members-zero-loadable): no blocker but zero loadable rows -> `blocked`
 - [members-export-integrity](/Users/Agent/ps-workspace/migration-kit/fixtures/scenarios/members-export-integrity): tampered export -> fail-closed
 - [applications](/Users/Agent/ps-workspace/migration-kit/fixtures/scenarios/applications): `blocked`
 - policy baseline:
@@ -74,6 +77,8 @@ make check
   - [Roadmap](/Users/Agent/ps-workspace/migration-kit/docs/roadmap.md)
   - [Context Memory](/Users/Agent/ps-workspace/migration-kit/docs/context-memory.md)
   - [Next Product Cut](/Users/Agent/ps-workspace/migration-kit/docs/next-product-cut.md)
+  - [Adapter/Provider Backlog](/Users/Agent/ps-workspace/migration-kit/docs/adapter-provider-backlog.md)
+  - [OpenAI-Compatible Provider Guide](/Users/Agent/ps-workspace/migration-kit/docs/openai-compatible-provider-guide.md)
 - product contracts:
   - [MVP Spec](/Users/Agent/ps-workspace/migration-kit/docs/mvp-spec.md)
   - [CLI Contract](/Users/Agent/ps-workspace/migration-kit/docs/cli-contract.md)

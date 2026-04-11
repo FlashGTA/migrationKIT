@@ -684,21 +684,24 @@ def build_recommended_next_action(verdict: str, remediation_summary: list[dict[s
             return f"Blue Team이 우선 {preferred_item['issue_code']} 이슈부터 보완한 뒤 재검수한다."
         return "Blue Team이 reject 원인을 보완한 뒤 재검수한다."
     if verdict == "blocked":
-        preferred_item = select_remediation_item(remediation_summary, "blocker")
+        preferred_item = select_remediation_item(remediation_summary, "blocker", allow_fallback=False)
         if preferred_item:
             return f"진행을 중단하고 {preferred_item['issue_code']} blocker를 먼저 제거한다."
-        return "진행을 중단하고 blocker 원인을 먼저 제거한다."
+        return "진행을 중단하고 loadable row가 남지 않도록 reject 원인을 먼저 제거한다."
     return "판정 근거를 다시 확인한다."
 
 
 def select_remediation_item(
     remediation_summary: list[dict[str, object]],
     preferred_category: str,
+    allow_fallback: bool = True,
 ) -> dict[str, object] | None:
     for item in remediation_summary:
         if item.get("category") == preferred_category:
             return item
-    return remediation_summary[0] if remediation_summary else None
+    if allow_fallback and remediation_summary:
+        return remediation_summary[0]
+    return None
 
 
 def safe_int(value: str) -> int:

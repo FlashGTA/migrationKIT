@@ -1,0 +1,15 @@
+scenario_id: members-zero-loadable
+dry_run:
+  source_row_count: 2
+  loadable_row_count: 0
+  rejected_row_count: 2
+  issue_count: 4
+reconcile:
+  verdict: blocked
+  rule_summary:
+    required_missing: 2
+    rule_violation: 2
+  blocker_issue_summary: {}
+  review_issue_summary:
+    required_missing: 2
+    rule_violation: 2

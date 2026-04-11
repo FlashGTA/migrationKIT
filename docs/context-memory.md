@@ -74,6 +74,7 @@
   - `blocked`
 - sign-off/report summary에 포함:
   - blocker/review issue summary
+  - unclassified issue summary
   - field issue summary
   - top rejected rows
   - sample review evidence

@@ -53,6 +53,7 @@ MVP가 `재현 가능성`, `설명 가능성`, `fail-closed` 원칙을 만족하
 - `unknown_code` 같은 blocker issue는 `blocked`로 분류된다
 - blocker가 없어도 loadable row가 0이면 `blocked`로 분류된다
 - `required_missing`, `rule_violation`, `type_mismatch`는 `review-needed` 근거로 남는다
+- unclassified issue만 있어도 `review-needed`와 `unclassified_issue_summary`가 남아야 한다
 - reconciliation summary는 `field_issue_summary`, `top_row_issue_summary`, `sample_issues`를 남긴다
 
 ### 7. Workflow Harness Tests

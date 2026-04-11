@@ -56,11 +56,39 @@
   - Anthropic Messages API를 `draft-spec` adapter로 붙이는 후보다.
 - 기대 가치:
   - OpenAI 계열 외 provider contract를 처음 검증할 수 있다.
+- 후보 상태:
+  - 다음 cut 승격 검토 가능
+  - 구현 착수 전 contract 초안 필요
 - 필요한 일:
   - API request/response parsing 추가
   - `ANTHROPIC_API_KEY` 등 env contract 정의
   - message content parsing fail-closed 규칙 추가
   - stub harness 확장
+- contract 초안:
+  - adapter id:
+    - `anthropic-messages:<model-name>`
+  - 필수 env:
+    - `ANTHROPIC_API_KEY`
+  - 선택 env:
+    - `ANTHROPIC_BASE_URL`
+    - `ANTHROPIC_HTTP_TIMEOUT`
+    - `ANTHROPIC_HTTP_MAX_ATTEMPTS`
+  - request surface:
+    - `messages`
+    - deterministic JSON-only prompt
+    - bounded timeout/retry
+  - response expectations:
+    - 첫 text block에서 JSON 문자열을 추출
+    - text block 부재, invalid JSON, schema mismatch는 fail-closed
+  - evidence contract:
+    - 기존 `adapter_id`, `model_label`, `model_resolution_source`, `requested_model` 유지
+  - 최소 회귀 기준:
+    - success
+    - missing API key
+    - invalid JSON
+    - missing text block
+    - retryable HTTP
+    - non-retryable HTTP
 - 리스크:
   - OpenAI 계열과 다른 payload contract로 테스트 표면이 크게 늘어난다.
 - 보류 이유:

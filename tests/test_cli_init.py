@@ -830,6 +830,84 @@ def test_reconcile_blocks_for_unknown_code_policy(tmp_path: Path) -> None:
     assert "진행을 중단" in reconciliation_summary["recommended_next_action"]
 
 
+def test_reconcile_tracks_unclassified_issue_summary(tmp_path: Path) -> None:
+    target_dir = tmp_path / "demo"
+    assert main(["init", str(target_dir)]) == 0
+
+    source_path = target_dir / "fixtures/members.csv"
+    source_path.write_text(
+        "member_no,name,status\n1001,Kim,ACTIVE\n1002,,INACTIVE\n",
+        encoding="utf-8",
+    )
+    assert main(
+        [
+            "--project-dir",
+            str(target_dir),
+            "approve-spec",
+            "--spec",
+            "specs/mapping-spec.yaml",
+            "--approver",
+            "lead01",
+            "--note",
+            "reviewed",
+        ]
+    ) == 0
+
+    run_dir = target_dir / "runs" / "20260411-unclassified-issue"
+    assert main(
+        [
+            "--project-dir",
+            str(target_dir),
+            "dry-run",
+            "--source",
+            "fixtures/members.csv",
+            "--spec",
+            "specs/mapping-spec.yaml",
+            "--out-dir",
+            str(run_dir),
+        ]
+    ) == 0
+
+    rejects_path = run_dir / "rejects.csv"
+    with rejects_path.open("r", encoding="utf-8", newline="") as handle:
+        reject_rows = list(csv.DictReader(handle))
+
+    assert len(reject_rows) == 1
+    reject_rows[0]["issue_code"] = "custom_policy_flag"
+    reject_rows[0]["message"] = "custom policy requires manual review"
+
+    with rejects_path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(reject_rows[0].keys()))
+        writer.writeheader()
+        writer.writerows(reject_rows)
+
+    report_path = target_dir / "reports" / "sign-off-20260411-unclassified-issue.md"
+    assert main(
+        [
+            "--project-dir",
+            str(target_dir),
+            "reconcile",
+            "--run",
+            str(run_dir),
+            "--out",
+            str(report_path),
+        ]
+    ) == 0
+
+    reconciliation_summary = json.loads((run_dir / "reconciliation-summary.json").read_text(encoding="utf-8"))
+
+    assert reconciliation_summary["verdict"] == "review-needed"
+    assert reconciliation_summary["blocker_issue_summary"] == {}
+    assert reconciliation_summary["review_issue_summary"] == {}
+    assert reconciliation_summary["unclassified_issue_summary"] == {"custom_policy_flag": 1}
+    assert reconciliation_summary["field_issue_summary"]["full_name"]["custom_policy_flag"] == 1
+    assert any(
+        factor["category"] == "unclassified_issue" and factor["code"] == "custom_policy_flag"
+        for factor in reconciliation_summary["verdict_factors"]
+    )
+    assert "custom_policy_flag" in reconciliation_summary["recommended_next_action"]
+
+
 def test_dry_run_auto_advances_workflow_from_work_to_inspect(tmp_path: Path) -> None:
     target_dir = tmp_path / "demo"
     assert main(["init", str(target_dir)]) == 0

@@ -42,6 +42,7 @@
   - second OpenAI adapter baseline
   - `draft-spec` xlsx fail-closed baseline
   - OpenAI env validation baseline
+  - unclassified issue reconcile baseline
 
 ## Optional Backlog
 - fixture 시나리오를 더 늘려 adapter edge case 회귀를 강화

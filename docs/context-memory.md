@@ -6,12 +6,13 @@
 ## 우선 읽기 순서
 1. 이 문서
 2. [Roadmap](/Users/Agent/ps-workspace/migration-kit/docs/roadmap.md)
-3. [Next Product Cut](/Users/Agent/ps-workspace/migration-kit/docs/next-product-cut.md)
-4. [Adapter/Provider Backlog](/Users/Agent/ps-workspace/migration-kit/docs/adapter-provider-backlog.md)
-5. [OpenAI-Compatible Provider Guide](/Users/Agent/ps-workspace/migration-kit/docs/openai-compatible-provider-guide.md)
-6. [MVP Spec](/Users/Agent/ps-workspace/migration-kit/docs/mvp-spec.md)
-7. [CLI Contract](/Users/Agent/ps-workspace/migration-kit/docs/cli-contract.md)
-8. [Implementation Plan](/Users/Agent/ps-workspace/migration-kit/docs/implementation-plan.md)
+3. [Getting Started](/Users/Agent/ps-workspace/migration-kit/docs/getting-started.md)
+4. [Next Product Cut](/Users/Agent/ps-workspace/migration-kit/docs/next-product-cut.md)
+5. [Adapter/Provider Backlog](/Users/Agent/ps-workspace/migration-kit/docs/adapter-provider-backlog.md)
+6. [OpenAI-Compatible Provider Guide](/Users/Agent/ps-workspace/migration-kit/docs/openai-compatible-provider-guide.md)
+7. [MVP Spec](/Users/Agent/ps-workspace/migration-kit/docs/mvp-spec.md)
+8. [CLI Contract](/Users/Agent/ps-workspace/migration-kit/docs/cli-contract.md)
+9. [Implementation Plan](/Users/Agent/ps-workspace/migration-kit/docs/implementation-plan.md)
 
 ## 현재 상태
 - MVP 핵심 흐름 완료

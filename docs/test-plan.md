@@ -114,7 +114,7 @@ MVP가 `재현 가능성`, `설명 가능성`, `fail-closed` 원칙을 만족하
 - 기본 검증 진입점:
   - `make check`
 - `make check`는 아래를 순서대로 수행한다.
-  - editable install with dev dependencies in `.venv`
   - `python -m compileall src tests`
   - `python -m pytest -q`
+- editable install과 dev dependency 준비는 `make setup-dev` 단계에서 먼저 수행한다.
 - CI도 같은 스크립트 `scripts/check.sh`를 사용해 동일 절차를 실행한다.

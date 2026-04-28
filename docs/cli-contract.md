@@ -16,6 +16,17 @@ MVP의 사용자 표면을 `Blue Team / Red Team 중심 CLI`로 고정한다.
 - 실패 시 exit code는 0이 아니어야 한다.
 - unknown option, unknown field, unsupported transform은 fail-closed로 처리한다.
 
+## 대표 사용 순서
+1. `smk init`
+2. `smk draft-spec`
+3. `smk validate-spec`
+4. `smk approve-spec`
+5. `smk dry-run`
+6. `smk reconcile`
+7. 필요 시 `smk export-load`
+
+빠른 입문 설명은 [getting-started.md](/Users/Agent/ps-workspace/migration-kit/docs/getting-started.md)를 먼저 본다.
+
 ## Core Commands
 ### Role Framing
 - Blue Team:
@@ -179,6 +190,7 @@ smk draft-spec \
 - match가 불확실한 optional field는 spec에 넣지 않고 evidence에 `included_in_spec=false`로 남긴다
 - evidence summary는 `adapter_id`, `model_label`, `model_resolution_source`, `requested_model`을 남긴다
 - `openai-responses`, `openai-chat-completions` 모두 최종 spec 작성은 결정론적 post-processing을 거친다
+- LLM/adapter는 spec 초안 보조만 하고, approval과 verdict를 대신하지 않는다
 
 ### `smk validate-spec`
 스펙 문법과 참조 무결성을 검증한다.

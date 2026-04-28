@@ -6,7 +6,7 @@
 - MVP 로드맵 구현과 `roadmap wrap-up` 완료
 - 선택된 `next product cut` closeout 완료
 - 현재 남은 일은 소규모 optional backlog 정리
-- 최신 기준 검증: `make check` -> `60 passed`
+- 최신 기준 검증: `make check` -> `61 passed`
 
 ## Core Surface
 - 사용자 명령:
@@ -64,8 +64,8 @@ make check
 
 ## Verification
 - local:
-  - `make setup-dev`
-  - `make check`
+  - first-time setup: `make setup-dev`
+  - repeatable local check: `make check`
 - scripts:
   - [bootstrap-dev.sh](/Users/Agent/ps-workspace/migration-kit/scripts/bootstrap-dev.sh)
   - [check.sh](/Users/Agent/ps-workspace/migration-kit/scripts/check.sh)

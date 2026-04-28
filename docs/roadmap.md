@@ -32,7 +32,7 @@
 - selected next product cut도 closeout 완료됐다.
 - 최신 검증:
   - `make check`
-  - 결과: `60 passed`
+  - 결과: `61 passed`
 - 현재 상태에서 반복 가능한 baseline:
   - fixture verdict baseline
   - zero-loadable blocked baseline
@@ -49,6 +49,7 @@
 - adapter/provider 확장 검토는 [adapter-provider-backlog.md](/Users/Agent/ps-workspace/migration-kit/docs/adapter-provider-backlog.md)에서 관리
 - OpenAI-compatible endpoint 운영 가이드는 [openai-compatible-provider-guide.md](/Users/Agent/ps-workspace/migration-kit/docs/openai-compatible-provider-guide.md)로 분리 완료
 - 운영 문서를 필요 이상으로 다시 넓히지 않고 유지
+- 검증 루프는 `make setup-dev`와 `make check` 역할을 분리한 현재 구조 유지
 
 ## Risks
 - Blue Team과 Red Team이 형식적으로만 분리될 위험

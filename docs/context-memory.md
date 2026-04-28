@@ -127,6 +127,8 @@
   - heuristic alias normalization
   - `openai-chat` alias normalization
   - `openai-responses:` + `OPENAI_DRAFT_MODEL` fallback
+- reconcile edge case:
+  - unclassified issue도 `review-needed`와 `unclassified_issue_summary`로 집계
 - xlsx edge case:
   - `draft-spec` multi-sheet requires explicit `--sheet`
   - `draft-spec` missing sheet / duplicate header fail-closed
@@ -153,10 +155,11 @@
 
 ## 검증 상태
 - 반복 확인 명령:
-  - `make setup-dev`
-  - `make check`
-- 2026-04-01 기준 최신 결과:
-  - `60 passed`
+  - 최초 1회: `make setup-dev`
+  - 반복 검증: `make check`
+- `make check`는 `.venv`와 `pytest`가 이미 준비됐다는 전제로 네트워크 없이 `compileall + pytest`만 수행
+- 2026-04-28 기준 최신 결과:
+  - `61 passed`
 - 주의:
   - 시스템 Python은 PEP 668 외부 관리 환경
   - 로컬 `.venv` 기준 실행이 안전

@@ -38,6 +38,9 @@
   - [adapter-provider-backlog.md](/Users/Agent/ps-workspace/migration-kit/docs/adapter-provider-backlog.md)에서만 관리
 - OpenAI-compatible 운영 참고:
   - [openai-compatible-provider-guide.md](/Users/Agent/ps-workspace/migration-kit/docs/openai-compatible-provider-guide.md)
+- 사용자 입문 문서:
+  - [getting-started.md](/Users/Agent/ps-workspace/migration-kit/docs/getting-started.md)
+  - README는 제품 개요와 빠른 시작, Getting Started는 전체 실행 절차와 verdict 해석을 담당한다.
 
 ## 핵심 동작 메모
 ### `draft-spec`
@@ -159,7 +162,7 @@
   - 최초 1회: `make setup-dev`
   - 반복 검증: `make check`
 - `make check`는 `.venv`와 `pytest`가 이미 준비됐다는 전제로 네트워크 없이 `compileall + pytest`만 수행
-- 2026-04-28 기준 최신 결과:
+- 2026-07-19 기준 최신 결과:
   - `61 passed`
 - 주의:
   - 시스템 Python은 PEP 668 외부 관리 환경

@@ -26,6 +26,7 @@
 ### 현재 focus
 - optional backlog만 남기고 상태 문서 유지
 - 추가 adapter/provider 검토는 [adapter-provider-backlog.md](/Users/Agent/ps-workspace/migration-kit/docs/adapter-provider-backlog.md)로 분리
+- 사용자 시작점은 [getting-started.md](/Users/Agent/ps-workspace/migration-kit/docs/getting-started.md)로 고정
 
 ## Closeout
 - MVP roadmap 기준 필수 구현 범위는 완료됐다.
@@ -58,6 +59,7 @@
 - report가 근거 없는 요약문으로 흐를 위험
 
 ## Related Docs
+- [Getting Started](/Users/Agent/ps-workspace/migration-kit/docs/getting-started.md)
 - [Context Memory](/Users/Agent/ps-workspace/migration-kit/docs/context-memory.md)
 - [Next Product Cut](/Users/Agent/ps-workspace/migration-kit/docs/next-product-cut.md)
 - [Adapter/Provider Backlog](/Users/Agent/ps-workspace/migration-kit/docs/adapter-provider-backlog.md)
